@@ -1,17 +1,44 @@
-# Yeswanth Jewellery Works
+# Yeswanth Jewellery Works — Jewellery Management System
 
-A local-first jewellery store ledger, order/repair tracker, and inventory app built for our family jewellery business—supporting **Cash**, **Customers**, **Workers**, **Dealers & Manufacturers**, **Orders**, **Repairs**, and **Gold & Silver Stock**, with **MongoDB Atlas** multi-device sync and a standalone **Android APK**.
+**A production local-first retail ledger, order/repair tracker, and Android app built through direct field discovery at a family jewellery store.**
+
+[![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white)](#codebase-structure)
+[![React 19](https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white)](#2-dependencies-packagejson)
+[![MongoDB Atlas](https://img.shields.io/badge/MongoDB-Atlas%20Sync-47A248?style=flat-square&logo=mongodb&logoColor=white)](#3-where-to-get-your-mongodb-url-mongodb_uri--database-name)
+[![Capacitor Android](https://img.shields.io/badge/Android-Capacitor%209%20%2B%20Node.js-3DDC84?style=flat-square&logo=android&logoColor=white)](#testing--android-apk-build)
+[![Unit Tests](https://img.shields.io/badge/Tests-21%2F21%20Passing-15803D?style=flat-square)](#testing--android-apk-build)
+
+> **Built as a Forward Deployed Engineer (FDE) case study:** Embedded directly with the store operator (my brother) over several weeks to translate real jewellery-counter operations into an offline-resilient, multi-device system—directed end-to-end with AI from discovery and architecture to security auditing and Android APK shipping.
 
 ---
 
-## Story & Forward Deployed Engineering (FDE) Approach
+## Why This Project Exists (FDE Case Study)
 
-I built this application by working closely with my brother, who runs our family jewellery store. Over a few weeks of spending time with him in the shop and talking through how the business actually operates day to day, I mapped out what the store genuinely needed versus what generic accounting tools get wrong:
+I built this system by sitting with my brother—who runs our family jewellery store—for a few weeks to understand how the business actually works behind the counter. Generic accounting apps fail in traditional Indian jewellery shops because real operations have strict domain constraints:
 
-- **Gold and silver are never mixed:** Balances must stay strictly separated by metal and purity (`24K 999`, `22K 916`, `18K 750`, `Fine 999`, `Sterling 925`, etc.), with fine-weight math and manual reference rates used only for estimated value—never mutating historical ledger entries.
-- **Shop-floor realities:** Worker wastage on metal returns, customer order advances automatically reflected in Cash, repair charges edited after completion, subsidised closing discounts rolled up monthly to keep the database lean, and **local-first speed** so billing never stalls when mobile internet drops.
-- **Forward Deployed Engineer (FDE) mindset:** Rather than building from assumptions in isolation, I treated our family store as a live deployment—observing real workflows, identifying bottlenecks, iterating directly from operator feedback, and auditing edge cases (offline sync conflicts, mobile DNS limitations, and multi-phone sharing).
-- **Directed end-to-end with AI:** I built this entire project by directing AI—defining the domain rules, data model, security boundaries, and UX specifications, reviewing every change, and debugging real-world Android and MongoDB constraints.
+- **Gold and silver never mix:** Balances must stay strictly separated by metal and purity (`24K 999`, `22K 916`, `18K 750`, `Fine 999`, `Sterling 925`, etc.), with fine-weight math and manual reference rates used for valuation—never altering historical ledger numbers.
+- **Shop-floor workflows:** Worker wastage on metal returns, order advances automatically mirrored into Cash, post-completion repair charge adjustments, subsidised closing discounts rolled up monthly to keep the database lean, and **instant counter speed** even when mobile internet drops.
+- **Forward Deployed Engineering in practice:** Treated our store as a live customer deployment—shadowing workflows, gathering direct operator feedback, iterating rapidly by directing AI, and resolving real production issues (offline sync conflicts, R8 JNI stripping, and Android `mongodb+srv://` DNS failures).
+
+### Hard Engineering Problems Solved
+
+| Real-World Problem | Root Cause | Solution Shipped |
+|---|---|---|
+| **Offline counter reliability + multi-phone sync** | Shop internet drops mid-bill; multiple family phones share one ledger | Local-first **Dexie (IndexedDB)** writes (`<1s` UI) + batched push (`50` items / `1.5 MB` cap) + pull merge that preserves any local `syncStatus === 'pending'` edits |
+| **Running Node.js + MongoDB directly inside an APK** | Capacitor only packages web UI; `mongodb+srv://` fails on Android because `/etc/resolv.conf` is absent | Embedded `server.ts` inside the APK via `@capawesome/capacitor-nodejs` on `127.0.0.1:38742`, plus DNS-over-HTTPS SRV/TXT resolution (`resolveMongoUriForRuntime`) |
+| **Concurrent store-rate resets & pull truncation** | `owner-setup` omitted `storeId`, causing `/api/sync/push` to upsert a second store doc; `/api/sync/pull` had `1000`/`2000` caps | Normalized `stores` lookups/upserts to `{ id: 'primary-store' }`, removed pull limits, and captured `serverTime` before query execution |
+| **Release APK startup crash & opaque setup state** | R8 stripped `Nodejs.onMessageReceived` (called via JNI), and `LoginScreen` hid connection errors | Fixed R8 config, added `uncaughtException`/`unhandledRejection` guards, removed listener thread race, and added a live server/MongoDB status banner with **Retry** |
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    UI["React 19 + Tailwind UI<br/>(Web PWA / Android WebView)"] <--> IDB["Dexie IndexedDB<br/>(Local-First Store + Pending Queue)"]
+    UI <-->|"HTTPS / HTTP 127.0.0.1:38742<br/>HS256 JWT in JS Memory"| API["Express REST API (server.ts)<br/>PC Node.js or Embedded Android Nodejs"]
+    API <-->|"DoH SRV Resolution (Android)<br/>TLS + RBAC + Sanitization"| DB[("MongoDB Atlas<br/>Shared Family Ledger")]
+```
 
 ---
 
@@ -80,12 +107,11 @@ Copy `.env.example` to `.env` in the project root:
 
 ## Focus on UI & UX
 
-The interface was intentionally designed to feel calm, fast, and effortless on a busy shop counter:
+Designed specifically for real shop-counter use—fast under pressure, readable at a glance, and calm on mobile and desktop:
 
-- **Brand & Visual System:** Warm obsidian and burnished-gold palette (`#0E0D0B` / `#FAF8F4` / `#875B15` / `#E8BC6E`) with automatic **System / Light / Dark** theme support ([src/index.css](src/index.css)), custom filigree crest ([BrandMark.tsx](src/components/BrandMark.tsx)), and a skippable 5-second startup reveal ([OpeningVideo.tsx](src/components/OpeningVideo.tsx)).
-- **Counter-Ready Ergonomics:** Responsive desktop sidebar (`256px`) and mobile bottom navigation with `44px–50px` touch targets, Indian rupee (`₹`) and gram/kg formatting, and searchable dropdowns ([SearchableSelect.tsx](src/components/SearchableSelect.tsx), [PartyPicker.tsx](src/components/PartyPicker.tsx)) that let you create a customer, worker, or dealer inline mid-entry.
-- **Instant Local-First Feedback:** All reads and writes hit local **IndexedDB** (`Dexie`) first for sub-second responsiveness, while background sync runs quietly with a clear status indicator (`Synced`, `Syncing`, `N not yet backed up`, or `Saved on device`).
-- **Transparent Connection Diagnostics:** On the login screen ([LoginScreen.tsx](src/components/LoginScreen.tsx)), a live status banner shows whether the on-device server and MongoDB Atlas are reachable—with a one-tap **Retry** button so staff never have to guess why setup or sync is unavailable.
+- **Brand & Visual System:** Warm obsidian and burnished-gold palette (`#0E0D0B` / `#FAF8F4` / `#875B15` / `#E8BC6E`) with **System / Light / Dark** theme support ([src/index.css](src/index.css)), custom filigree crest ([BrandMark.tsx](src/components/BrandMark.tsx)), and a skippable 5-second startup reveal ([OpeningVideo.tsx](src/components/OpeningVideo.tsx)).
+- **Counter-Ready Ergonomics:** Responsive desktop sidebar (`256px`) and mobile bottom navigation with `44px–50px` touch targets, Indian rupee (`₹`) and gram/kg formatting, and searchable dropdowns ([SearchableSelect.tsx](src/components/SearchableSelect.tsx), [PartyPicker.tsx](src/components/PartyPicker.tsx)) that create customers, workers, or dealers inline without leaving the current entry.
+- **Quiet Sync & Honest Diagnostics:** A subtle status pill indicates `Synced`, `Syncing`, `N not yet backed up`, or `Saved on device`, while [LoginScreen.tsx](src/components/LoginScreen.tsx) surfaces clear server + MongoDB health and a one-tap **Retry** button.
 
 ---
 
