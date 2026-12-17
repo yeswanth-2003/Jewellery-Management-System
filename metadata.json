@@ -1,0 +1,6 @@
+{
+  "name": "Yeswanth Jewellery Works",
+  "description": "Local-first jewellery store ledger for cash, customers, workers, dealers, orders, repairs, and gold & silver stock.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
